@@ -1,17 +1,14 @@
 [project]
 name = "pulse-ai"
 version = "0.1.0"
-description = "pulse Phase 2 - transcribe worker + book PDF RAG ingestion (runs on M3 Mac)"
+description = "pulse Phase 2 - transcribe worker for YouTube / podcasts (runs on M3 Mac)"
 readme = "README.md"
 authors = [
     { name = "tsuchiya-yu2", email = "yuji2tsuchiya@gmail.com" }
 ]
 requires-python = ">=3.14"
-# PEP 639 SPDX expression. pymupdf (a runtime dependency below) is
-# dual-licensed AGPL-3.0 / commercial-from-Artifex; this project takes the
-# AGPL option, so it is AGPL itself. LICENSE holds the verbatim license
-# text and NOTICE the project's own copyright notice + third-party
-# attribution.
+# PEP 639 SPDX expression. LICENSE holds the verbatim license text and
+# NOTICE the project's own copyright notice.
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE"]
 # Runtime dependencies: only what the code actually imports (§7 依存の刷新).
@@ -19,21 +16,14 @@ license-files = ["LICENSE", "NOTICE"]
 # directly (pydantic-settings pulls both transitively).
 dependencies = [
     "faster-whisper>=1.2.1",   # local transcription (D-11: large-v3-turbo)
-    "psycopg[binary]>=3.3.4",  # Pi PostgreSQL (jobs + books/book_chunks)
+    "psycopg[binary]>=3.3.4",  # Pi PostgreSQL (jobs + articles)
     "pydantic-settings>=2.14.2",
-    # Book PDF text extraction (P-4). PyMuPDF is dual-licensed (AGPL-3.0 or
-    # a commercial Artifex license); this repository takes the AGPL option
-    # and is itself AGPL-3.0 (see LICENSE / NOTICE). Replaced pypdf (BSD):
-    # pypdf garbled 80–98% of pages on real Japanese books (embedded-font
-    # CID→Unicode mappings it cannot resolve); PyMuPDF extracts them cleanly.
-    "pymupdf>=1.28.0",
     "structlog>=26.1.0",
     "yt-dlp>=2026.7.4",        # YouTube subtitles (stage 2) + audio download (stage 3)
 ]
 
 [project.scripts]
 pulse-transcribe = "pulse_transcribe.worker:main"
-pulse-books = "pulse_books.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -48,7 +38,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pulse_books", "src/pulse_transcribe"]
+packages = ["src/pulse_transcribe"]
 sources = ["src"]
 
 [tool.ruff]
@@ -68,13 +58,6 @@ warn_unused_configs = true
 [[tool.mypy.overrides]]
 module = ["yt_dlp", "faster_whisper"]
 ignore_missing_imports = true
-
-# pymupdf ships py.typed but most defs are unannotated, which strict mode
-# rejects (no-untyped-call). Skip following it so it is treated as Any,
-# like the packages above.
-[[tool.mypy.overrides]]
-module = ["pymupdf"]
-follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
