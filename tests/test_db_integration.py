@@ -277,6 +277,39 @@ def test_requeue_running_is_scoped_to_given_kinds(
     assert fetch_job(conn, others)[0] == "running"  # the Pi worker's job is untouched
 
 
+def test_worker_leaves_leftover_book_ingest_rows_untouched(
+    conn: psycopg.Connection, store: JobStore
+) -> None:
+    """D-50: rows of the retired kind, pending or running, stay exactly as
+
+    they are while a full worker run sweeps and processes transcribe jobs.
+    """
+    from pulse_transcribe.models import Transcript
+    from pulse_transcribe.worker import TranscribeWorker, aware_now
+
+    article = conn.execute(
+        "INSERT INTO articles (source_id, url, title) VALUES (1, 'https://x', 't') RETURNING id"
+    ).fetchone()
+    assert article is not None
+    payload = f'{{"article_id": {article[0]}, "media_url": "https://x", "source_kind": "podcast"}}'
+    leftovers = [
+        enqueue(conn, kind="book_ingest", status=status, run_after_offset_seconds=-60)
+        for status in ("pending", "running")
+    ]
+    before = [fetch_job(conn, job_id) for job_id in leftovers]
+    pending = enqueue(conn, payload=payload, run_after_offset_seconds=-5)
+    orphan = enqueue(conn, payload=payload, status="running", run_after_offset_seconds=-5)
+
+    TranscribeWorker(
+        store=store,
+        handler=lambda _payload, _remaining: Transcript("text", 0.0),
+        poll_interval_seconds=0.1,
+    ).run(aware_now() + timedelta(seconds=1))
+
+    assert [fetch_job(conn, job_id)[0] for job_id in (pending, orphan)] == ["done", "done"]
+    assert [fetch_job(conn, job_id) for job_id in leftovers] == before
+
+
 def test_update_article_content(conn: psycopg.Connection, store: JobStore) -> None:
     row = conn.execute(
         "INSERT INTO articles (source_id, url, title, content)"
